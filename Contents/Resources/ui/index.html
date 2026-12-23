@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Venice Deck</title>
+<link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="brand">
+      <span class="mark">VD</span>
+      <div class="brandtext">
+        <strong>Venice Deck</strong>
+        <small id="roleLine">connecting</small>
+      </div>
+    </div>
+
+    <button id="newThread" class="newchat">
+      <span>New chat</span><span class="kbd">&#8984;N</span>
+    </button>
+
+    <div id="threadList" class="threads"></div>
+
+    <div id="creditChip" class="chip hidden">
+      <div class="chiphead">
+        <span>Credits</span>
+        <button id="chipRefresh" class="chipbtn" title="Refresh credits">&#8635;</button>
+      </div>
+      <div class="chiprow"><span>DIEM</span><b id="chipDiem">&mdash;</b></div>
+      <div class="chiprow"><span>$ / day</span><b id="chipDaily">&mdash;</b></div>
+      <div class="chiprow"><span>USD</span><b id="chipUsd">&mdash;</b></div>
+      <div class="chiprow"><span>VVV</span><b id="chipVvv">&mdash;</b></div>
+      <div class="chiprow"><span>sVVV</span><b id="chipSvvv">&mdash;</b></div>
+      <div class="chiprow"><span>Today</span><b id="chipRequests">&mdash;</b></div>
+    </div>
+
+    <div class="railfoot">
+      <span id="keyDot" class="dot off"></span>
+      <span id="keyText">no API key</span>
+      <button class="iconbtn" data-panel="tokens" title="Local tokens">&#9670;</button>
+      <button class="iconbtn" data-panel="settings" title="Settings">&#9881;</button>
+    </div>
+  </aside>
+
+  <main>
+    <!-- ---------------------------------------------------------- chat -->
+    <section id="panel-chat" class="panel is-active">
+      <header class="bar">
+        <label class="field grow">
+          <span>Model</span>
+          <select id="model"></select>
+        </label>
+        <label class="field narrow">
+          <span>Temp</span>
+          <input id="temperature" type="number" min="0" max="2" step="0.1" value="0.7">
+        </label>
+        <button id="refreshModels" class="btn ghost" title="Reload model list">&#8635;</button>
+        <button id="toggleSystem" class="btn ghost" title="System prompt">System</button>
+        <button id="exportThread" class="btn ghost" title="Export as markdown">Export</button>
+      </header>
+
+      <div id="systemWrap" class="system hidden">
+        <textarea id="system" rows="2" placeholder="System prompt for this chat (optional)"></textarea>
+      </div>
+
+      <div id="thread" class="thread">
+        <div class="empty" id="threadEmpty">
+          <h1>Ask anything.</h1>
+          <p>Requests leave this Mac through your own Venice API key, billed to your own credits.
+             Conversations stay on this machine.</p>
+        </div>
+      </div>
+
+      <div class="composer">
+        <textarea id="prompt" rows="1" placeholder="Message Venice Deck"></textarea>
+        <button id="send" class="btn primary">Send</button>
+      </div>
+      <div class="statusline"><span id="chatStatus"></span><span id="chatMeta"></span></div>
+    </section>
+
+    <!-- -------------------------------------------------------- tokens -->
+    <section id="panel-tokens" class="panel">
+      <header class="bar">
+        <h2>Local tokens</h2>
+        <span class="hint">Signed, scoped, capped, revocable. They gate this app only; they are not
+           Venice account credentials.</span>
+      </header>
+
+      <form id="mintForm" class="grid-form">
+        <label class="field"><span>Label</span><input id="mintLabel" placeholder="ci-runner" required></label>
+        <label class="field">
+          <span>Role</span>
+          <select id="mintRole">
+            <option value="user">user</option>
+            <option value="admin">admin</option>
+            <option value="owner">owner</option>
+          </select>
+        </label>
+        <label class="field"><span>Days (0 = none)</span><input id="mintDays" type="number" min="0" value="30"></label>
+        <label class="field"><span>Total uses (0 = none)</span><input id="mintUses" type="number" min="0" value="0"></label>
+        <label class="field"><span>Per day (0 = none)</span><input id="mintDaily" type="number" min="0" value="200"></label>
+        <label class="field wide"><span>Model scope (blank = all)</span><input id="mintModels" placeholder="venice-uncensored-1-2, qwen3-235b"></label>
+        <button class="btn primary" type="submit">Mint</button>
+      </form>
+
+      <div id="mintOut" class="minted hidden">
+        <span>Copy it now, it is shown in full only here</span>
+        <div class="minted-row">
+          <code id="mintToken"></code>
+          <button id="copyToken" class="btn ghost">Copy</button>
+        </div>
+      </div>
+
+      <div class="tablewrap">
+        <table id="tokenTable">
+          <thead>
+            <tr><th>Label</th><th>Role</th><th>Issued</th><th>Expires</th><th>Uses</th><th>Today</th><th>State</th><th></th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------ settings -->
+    <section id="panel-settings" class="panel">
+      <header class="bar"><h2>Settings</h2></header>
+
+      <div class="card">
+        <h3>Venice API key</h3>
+        <p class="hint">Create keys at venice.ai &rarr; API settings. Your own keys, so usage bills to
+           your own account credits. Each save is probed against Venice immediately.</p>
+        <label class="field"><span>Inference key</span>
+          <div class="inline"><input id="keyInference" type="password" placeholder="paste key"><button class="btn" data-save="inference">Save</button><button class="btn danger" data-clear="inference">Remove</button></div>
+        </label>
+        <label class="field"><span>Admin key (optional)</span>
+          <div class="inline"><input id="keyAdmin" type="password" placeholder="paste key"><button class="btn" data-save="admin">Save</button><button class="btn danger" data-clear="admin">Remove</button></div>
+        </label>
+        <p class="hint" id="vaultLine"></p>
+      </div>
+
+      <div class="card">
+        <h3>Credits</h3>
+        <div class="credits">
+          <div class="credit"><span>DIEM left</span><b id="creditDiem">&mdash;</b></div>
+          <div class="credit"><span>Epoch allocation</span><b id="creditEpoch">&mdash;</b></div>
+          <div class="credit"><span>Used this epoch</span><b id="creditUsed">&mdash;</b></div>
+          <div class="credit"><span>Epoch used</span><b id="creditUsedPct">&mdash;</b></div>
+          <div class="credit"><span>Refreshes in</span><b id="creditNextEpoch">&mdash;</b></div>
+          <div class="credit"><span>Can pay now</span><b id="creditCanConsume">&mdash;</b></div>
+          <div class="credit"><span>USD</span><b id="creditUsd">&mdash;</b></div>
+          <div class="credit"><span>Bundled</span><b id="creditBundled">&mdash;</b></div>
+          <div class="credit"><span>Earned</span><b id="creditEarned">&mdash;</b></div>
+          <div class="credit"><span>Billed in</span><b id="creditCurrency">&mdash;</b></div>
+          <div class="credit"><span>This key: DIEM</span><b id="keyDiem">&mdash;</b></div>
+          <div class="credit"><span>This key: USD</span><b id="keyUsd">&mdash;</b></div>
+          <div class="credit"><span>This key: bundled</span><b id="keyBundled">&mdash;</b></div>
+          <div class="credit"><span>Staked on-chain</span><b id="creditStakedDiem">&mdash;</b></div>
+        </div>
+        <p class="hint" id="creditVerdict"></p>
+        <p class="hint">Account wallet from <code>/billing/balance</code> (ADMIN key); per-key balances
+           from <code>/api_keys/rate_limits</code> (any key). Spend order: DIEM, earned, bundled, USD.
+           1 staked DIEM = $1 per day, refreshed 00:00 UTC, no rollover, 0.1 staked DIEM minimum.
+           Requests (7d): <b id="creditRequests">&mdash;</b></p>
+        <pre id="creditLedger" class="mono"></pre>
+        <div class="inline">
+          <button id="loadCredits" class="btn">Refresh from Venice</button>
+          <a class="btn ghost" href="https://venice.ai/token" target="_blank" rel="noreferrer">Buy or stake VVV</a>
+        </div>
+        <pre id="creditsOut" class="mono"></pre>
+      </div>
+
+      <div class="card">
+        <h3>On-chain (Base)</h3>
+        <p class="hint">Read-only readout. Paste the address that holds your VVV or staked DIEM.
+           This card only calls view functions. The signing PoC is below.</p>
+        <label class="field"><span>Base address</span>
+          <div class="inline">
+            <input id="walletAddress" spellcheck="false" autocomplete="off" placeholder="0x…">
+            <button id="walletSave" class="btn">Save &amp; read</button>
+          </div>
+        </label>
+        <div class="credits">
+          <div class="credit"><span>VVV</span><b id="chainVvv">&mdash;</b></div>
+          <div class="credit"><span>sVVV staked</span><b id="chainSvvv">&mdash;</b></div>
+          <div class="credit"><span>sVVV unlocked</span><b id="chainUnlocked">&mdash;</b></div>
+          <div class="credit"><span>DIEM in wallet</span><b id="chainDiem">&mdash;</b></div>
+          <div class="credit"><span>DIEM staked</span><b id="chainDiemStaked">&mdash;</b></div>
+          <div class="credit"><span>DIEM mintable</span><b id="chainMint">&mdash;</b></div>
+          <div class="credit"><span>ETH for gas</span><b id="chainEth">&mdash;</b></div>
+        </div>
+        <p class="hint" id="chainNote">Paste a Base address to read VVV, sVVV and DIEM.</p>
+        <p class="hint" id="chainPro"></p>
+        <p class="hint" id="chainMintNote"></p>
+        <p class="hint"><b>How VVV becomes credit.</b> Staking VVV credits you sVVV (the staking contract is
+           the sVVV token, so there is no second address to find). Lock sVVV at the current Mint Rate to mint
+           DIEM, then stake DIEM: each staked DIEM is $1 of API credit per day, refreshed 00:00 UTC. Staking
+           100 VVV also unlocks Venice Pro. Unstaking takes 1 day for DIEM and 7 days for VVV.
+           Use the Funding PoC below to build and sign these steps with your injected wallet.</p>
+        <div class="inline">
+          <button id="walletRefresh" class="btn ghost">Read again</button>
+          <a class="btn ghost" href="https://venice.ai/settings/api" target="_blank" rel="noreferrer">Add credit</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Funding PoC (Base)</h3>
+        <p class="hint">Builds calls from the verified StakingV2 and DIEM ABIs. An injected EIP-1193 wallet
+           signs and submits each transaction. Venice Deck never sees a private key. Review every prompt.</p>
+        <label class="field"><span>Action</span>
+          <select id="fundAction">
+            <option value="stake_vvv">Stake VVV to sVVV</option>
+            <option value="mint_diem">Lock sVVV and mint DIEM</option>
+            <option value="mint_diem_target">Mint an exact DIEM amount</option>
+            <option value="stake_diem">Stake DIEM for API credit</option>
+            <option value="burn_diem">Burn DIEM to unlock sVVV</option>
+            <option value="initiate_unstake_svvv">Start VVV unstake</option>
+            <option value="finalize_unstake_svvv">Finalize VVV unstake</option>
+            <option value="initiate_unstake_diem">Start DIEM unstake</option>
+            <option value="finalize_unstake_diem">Finalize DIEM unstake</option>
+          </select>
+        </label>
+        <div class="inline fund-fields">
+          <label class="field"><span>Amount</span>
+            <input id="fundAmount" inputmode="decimal" placeholder="0.0" autocomplete="off">
+          </label>
+          <label class="field"><span>Slippage (bps)</span>
+            <input id="fundSlippage" type="number" min="0" max="9999" value="100">
+          </label>
+        </div>
+        <div class="inline">
+          <button id="fundPlan" class="btn primary">Build plan</button>
+          <button id="fundConnect" class="btn ghost">Connect wallet</button>
+        </div>
+        <p class="hint" id="fundWallet">No injected wallet connected.</p>
+        <div id="fundPlanOut"></div>
+        <p class="hint" id="fundStatus"></p>
+      </div>
+
+      <div class="card">
+        <h3>Wallet-linked Venice API key</h3>
+        <p class="hint">Signs Venice's short-lived challenge with the same wallet. The minted key is stored
+           in the existing Keychain vault and is not shown in the page.</p>
+        <div class="inline">
+          <select id="apiKeyType">
+            <option value="INFERENCE">Inference key</option>
+            <option value="ADMIN">Admin key</option>
+          </select>
+          <input id="web3KeyCap" type="number" min="0" step="any" placeholder="DIEM cap per epoch (optional)">
+          <button id="mintWeb3Key" class="btn">Mint key with wallet</button>
+        </div>
+        <p class="hint" id="web3KeyStatus"></p>
+      </div>
+
+      <div class="card">
+        <h3>Venice account sign-in (wallet)</h3>
+        <p class="hint">Signing in at venice.ai with the same wallet attaches that wallet's
+           staked DIEM credit to your Venice account, and API keys from that account bill to it.
+           The sign-in happens on venice.ai's own page, in this browser, where your wallet
+           extension lives: only Venice's own page can build its Sign-In-With-Ethereum message
+           and set the session cookie correctly. No private key or blockchain transaction is used.</p>
+        <div class="inline">
+          <button id="veniceOpenSignin" class="btn primary">Open venice.ai sign-in</button>
+          <button id="veniceCopyAddress" class="btn ghost">Copy wallet address</button>
+        </div>
+        <div class="inline">
+          <a class="btn ghost" href="https://venice.ai/api/auth/session" target="_blank" rel="noreferrer">Verify session</a>
+          <a class="btn ghost" href="https://venice.ai/token" target="_blank" rel="noreferrer">View credit</a>
+          <a class="btn ghost" href="https://venice.ai/settings/api" target="_blank" rel="noreferrer">View API keys</a>
+        </div>
+        <p class="hint" id="veniceWalletStatus">After the wallet sign-in, "Verify session" should
+           show your address in the JSON and "View credit" should show the staked DIEM.</p>
+      </div>
+
+      <div class="card">
+        <h3>x402 wallet balance (USDC)</h3>
+        <p class="hint">The third billing rail: prepaid USDC on Base, attached to the wallet itself
+           rather than to an account. Reading it needs a fresh wallet signature per request
+           (single-use, valid 5 minutes). The spec SIGN-IN-WITH-X proof is built and signed in the
+           page and relayed by the local server. No private key, no transaction.</p>
+        <div class="inline">
+          <button id="x402Balance" class="btn">Read x402 balance</button>
+        </div>
+        <p class="hint" id="x402Status"></p>
+      </div>
+
+      <div class="card">
+        <h3>Owner console</h3>
+        <p class="hint">Diagnostics and maintenance for the local server, owner session only.
+           Every action is a fixed, audited command, not a shell.</p>
+        <div class="credits">
+          <div class="credit"><span>Build</span><b id="consoleBuild">&mdash;</b></div>
+          <div class="credit"><span>Port</span><b id="consolePort">&mdash;</b></div>
+          <div class="credit"><span>Uptime</span><b id="consoleUptime">&mdash;</b></div>
+          <div class="credit"><span>Python</span><b id="consolePython">&mdash;</b></div>
+          <div class="credit"><span>Vault</span><b id="consoleVault">&mdash;</b></div>
+          <div class="credit"><span>State size</span><b id="consoleStateSize">&mdash;</b></div>
+          <div class="credit"><span>Threads</span><b id="consoleThreads">&mdash;</b></div>
+          <div class="credit"><span>Messages</span><b id="consoleMessages">&mdash;</b></div>
+          <div class="credit"><span>Tokens</span><b id="consoleTokens">&mdash;</b></div>
+          <div class="credit"><span>Stat rows</span><b id="consoleStats">&mdash;</b></div>
+          <div class="credit"><span>Audit rows</span><b id="consoleAudit">&mdash;</b></div>
+          <div class="credit"><span>Wallet</span><b id="consoleWallet">&mdash;</b></div>
+          <div class="credit"><span>RPC calls</span><b id="consoleRpcCalls">&mdash;</b></div>
+          <div class="credit"><span>RPC credits</span><b id="consoleRpcCredits">&mdash;</b></div>
+        </div>
+        <div class="inline">
+          <button id="consoleRefresh" class="btn">Refresh</button>
+          <button id="consoleProbe" class="btn ghost">Probe Venice</button>
+          <button id="consoleClearModels" class="btn ghost">Clear model cache</button>
+          <button id="consolePruneStats" class="btn ghost">Prune old stats</button>
+          <button id="consolePruneAudit" class="btn ghost">Prune audit</button>
+          <button id="consoleExport" class="btn ghost">Export redacted state</button>
+        </div>
+        <div class="inline">
+          <button id="consoleRestart" class="btn ghost">Restart server</button>
+          <button id="consoleRevokeTokens" class="btn ghost">Revoke all tokens</button>
+          <button id="consoleDeleteThreads" class="btn danger">Delete all chats</button>
+        </div>
+        <p class="hint" id="consoleStatus"></p>
+        <pre id="consoleLog" class="mono"></pre>
+      </div>
+
+      <div class="card">
+        <h3>This machine</h3>
+        <div class="credits">
+          <div class="credit"><span>Requests today</span><b id="statRequests">&mdash;</b></div>
+          <div class="credit"><span>Tokens today</span><b id="statTokens">&mdash;</b></div>
+          <div class="credit"><span>Avg latency</span><b id="statLatency">&mdash;</b></div>
+        </div>
+        <p class="hint">Counted locally from this app's own traffic. <span id="buildLine"></span></p>
+      </div>
+
+      <div class="card">
+        <h3>Audit log</h3>
+        <ul id="auditList" class="audit"></ul>
+        <button id="resetSession" class="btn danger">Reset local session</button>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/ui/app.js"></script>
+</body>
+</html>
