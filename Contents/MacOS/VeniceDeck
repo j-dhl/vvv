@@ -1,0 +1,101 @@
+#!/bin/bash
+# Venice Deck launcher.
+# Starts the loopback server, reuses a healthy one, and replaces a stale one whose
+# build fingerprint no longer matches the files on disk. Opens a chromeless window.
+
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../Resources" && pwd)"
+STATE="$HOME/.venice-deck"
+LOG="$STATE/server.log"
+mkdir -p "$STATE"
+
+notify() {
+  /usr/bin/osascript -e "display alert \"Venice Deck\" message \"$1\"" >/dev/null 2>&1 || true
+}
+
+# --- locate a usable python3 -------------------------------------------------
+PY=""
+for candidate in /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3 "$(command -v python3 2>/dev/null)"; do
+  if [ -n "${candidate:-}" ] && [ -x "$candidate" ] && "$candidate" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then
+    PY="$candidate"
+    break
+  fi
+done
+
+if [ -z "$PY" ]; then
+  notify "Python 3.9+ is required. Install the Xcode command line tools (xcode-select --install) and reopen."
+  exit 1
+fi
+
+# --- fingerprints ------------------------------------------------------------
+disk_build() {
+  "$PY" - "$HERE" <<'PYEOF'
+import hashlib, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+digest = hashlib.sha256()
+for path in (sorted(root.glob("*.py")) + sorted((root / "tools").glob("*.py"))
+             + sorted((root / "ui").glob("*"))):
+    if path.is_file():
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+print(digest.hexdigest()[:12])
+PYEOF
+}
+
+health_build() {
+  /usr/bin/curl -fsS --max-time 1 "http://127.0.0.1:$1/health" 2>/dev/null \
+    | "$PY" -c 'import json,sys;print(json.load(sys.stdin).get("build",""))' 2>/dev/null
+}
+
+ours() { /usr/bin/curl -fsS --max-time 1 "http://127.0.0.1:$1/health" 2>/dev/null | /usr/bin/grep -q "Venice Deck"; }
+listening() { /usr/bin/curl -s --max-time 1 -o /dev/null "http://127.0.0.1:$1/" 2>/dev/null; }
+
+start_server() {
+  /usr/bin/nohup "$PY" "$HERE/server.py" --port "$1" >>"$LOG" 2>&1 &
+  for _ in $(/usr/bin/seq 1 60); do
+    ours "$1" && return 0
+    /bin/sleep 0.15
+  done
+  return 1
+}
+
+TARGET="$(disk_build)"
+PORT=""
+
+for p in $(/usr/bin/seq 8787 8810); do
+  if ours "$p"; then
+    if [ "$(health_build "$p")" = "$TARGET" ]; then
+      PORT="$p"
+      break
+    fi
+    /usr/bin/pkill -f "Resources/server.py --port $p" 2>/dev/null
+    /bin/sleep 0.4
+    if start_server "$p"; then PORT="$p"; break; fi
+  elif ! listening "$p"; then
+    if start_server "$p"; then PORT="$p"; break; fi
+  fi
+done
+
+if [ -z "$PORT" ]; then
+  notify "Could not start the local server on ports 8787-8810. See $LOG"
+  exit 1
+fi
+
+URL="http://127.0.0.1:$PORT/"
+
+open_window() {
+  /usr/bin/open -na "$1" --args --app="$URL" --window-size=1220,820
+}
+
+if [ -d "/Applications/Google Chrome.app" ]; then
+  open_window "Google Chrome"
+elif [ -d "/Applications/Brave Browser.app" ]; then
+  open_window "Brave Browser"
+elif [ -d "/Applications/Microsoft Edge.app" ]; then
+  open_window "Microsoft Edge"
+elif [ -d "/Applications/Chromium.app" ]; then
+  open_window "Chromium"
+else
+  /usr/bin/open "$URL"
+fi
